@@ -1,6 +1,6 @@
 use crate::BufMut;
 
-use std::{cmp, io};
+use std::io;
 
 /// A `BufMut` adapter which implements `io::Write` for the inner value.
 ///
@@ -75,11 +75,21 @@ impl<B: BufMut> Writer<B> {
 }
 
 impl<B: BufMut + Sized> io::Write for Writer<B> {
+    #[inline]
     fn write(&mut self, src: &[u8]) -> io::Result<usize> {
-        let n = cmp::min(self.buf.remaining_mut(), src.len());
-
-        self.buf.put_slice(&src[..n]);
-        Ok(n)
+        let remaining = self.buf.remaining_mut();
+        // Keep the original slice length visible to the optimizer on full writes.
+        if src.len() <= remaining {
+            self.buf.put_slice(src);
+            Ok(src.len())
+        } else {
+            #[cold]
+            fn write_partial<B: BufMut>(buf: &mut B, src: &[u8]) {
+                buf.put_slice(src);
+            }
+            write_partial(&mut self.buf, &src[..remaining]);
+            Ok(remaining)
+        }
     }
 
     fn flush(&mut self) -> io::Result<()> {
