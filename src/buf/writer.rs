@@ -82,6 +82,8 @@ impl<B: BufMut + Sized> io::Write for Writer<B> {
         if src.len() <= remaining {
             self.buf.put_slice(src);
             Ok(src.len())
+        } else if remaining == 0 {
+            Ok(0)
         } else {
             #[cold]
             fn write_partial<B: BufMut>(buf: &mut B, src: &[u8]) {
