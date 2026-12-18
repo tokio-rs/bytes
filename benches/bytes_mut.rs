@@ -264,3 +264,35 @@ fn put_u8_vec_push(b: &mut Bencher) {
         }
     });
 }
+
+#[bench]
+fn writer_small_slice(b: &mut Bencher) {
+    use std::io::Write;
+
+    let mut buf = BytesMut::with_capacity(128);
+    let src = b"foo bar baz quux lorem ipsum dolor et";
+    b.bytes = src.len() as u64;
+    b.iter(|| {
+        let n = (&mut buf).writer().write(src).unwrap();
+        test::black_box((&buf, n));
+        buf.clear();
+    });
+}
+
+#[bench]
+fn writer_repeated_small_slices(b: &mut Bencher) {
+    use std::io::Write;
+
+    let mut buf = BytesMut::with_capacity(4096);
+    let src = b"foo bar baz quux lorem ipsum dolor et";
+    b.bytes = 100 * src.len() as u64;
+    b.iter(|| {
+        let mut writer = (&mut buf).writer();
+        for _ in 0..100 {
+            let n = writer.write(src).unwrap();
+            test::black_box(n);
+        }
+        test::black_box(&buf);
+        buf.clear();
+    });
+}
