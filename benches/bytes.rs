@@ -3,7 +3,8 @@
 
 extern crate test;
 
-use bytes::Bytes;
+use bytes::{Bytes, RawOwner};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use test::Bencher;
 
 #[bench]
@@ -103,6 +104,48 @@ fn slice_short_from_arc(b: &mut Bencher) {
         let b = Bytes::from(vec![17; 1024]).clone();
         for i in 0..1000 {
             test::black_box(b.slice(1..2 + i % 10));
+        }
+    })
+}
+
+#[bench]
+fn slice_short_from_owner(b: &mut Bencher) {
+    b.iter(|| {
+        let b = Bytes::from_owner(vec![17; 1024]);
+        for i in 0..1000 {
+            test::black_box(b.slice(1..2 + i % 10));
+        }
+    })
+}
+
+/// `data` is an `AtomicUsize` counting the references
+struct CountedReferences;
+
+unsafe impl RawOwner for CountedReferences {
+    unsafe fn clone_reference(data: *const ()) {
+        if (*data.cast::<AtomicUsize>()).fetch_add(1, Ordering::Relaxed) > isize::MAX as usize {
+            std::process::abort();
+        }
+    }
+
+    unsafe fn release_reference(data: *const ()) {
+        (*data.cast::<AtomicUsize>()).fetch_sub(1, Ordering::Release);
+    }
+}
+
+#[bench]
+fn short_from_raw_owner(b: &mut Bencher) {
+    let memory = vec![17u8; 1024];
+    let references = AtomicUsize::new(0);
+    let data = (&references as *const AtomicUsize).cast();
+    b.iter(|| {
+        // the references of all of them, taken at once
+        references.fetch_add(1000, Ordering::Relaxed);
+        for i in 0..1000 {
+            // SAFETY: `memory` outlives the references, taken above
+            test::black_box(unsafe {
+                Bytes::from_raw_owner::<CountedReferences>(memory.as_ptr().add(1), 1 + i % 10, data)
+            });
         }
     })
 }
