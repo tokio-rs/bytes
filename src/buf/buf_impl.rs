@@ -2429,9 +2429,9 @@ pub trait Buf {
     /// Creates an adaptor which implements the `Read` trait for `self`.
     ///
     /// This function returns a new value which implements `Read` by adapting
-    /// the `Read` trait functions to the `Buf` trait functions. Given that
-    /// `Buf` operations are infallible, none of the `Read` functions will
-    /// return with `Err`.
+    /// the `Read` trait functions to the `Buf` trait functions. The
+    /// `read_exact` method may return an error if there are not enough
+    /// remaining bytes.
     ///
     /// # Examples
     ///
