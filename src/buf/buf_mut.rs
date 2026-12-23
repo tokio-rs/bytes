@@ -1292,9 +1292,9 @@ pub unsafe trait BufMut {
     /// Creates an adaptor which implements the `Write` trait for `self`.
     ///
     /// This function returns a new value which implements `Write` by adapting
-    /// the `Write` trait functions to the `BufMut` trait functions. Given that
-    /// `BufMut` operations are infallible, none of the `Write` functions will
-    /// return with `Err`.
+    /// the `Write` trait functions to the `BufMut` trait functions. The
+    /// `write_all` method may return an error if there is not enough remaining
+    /// capacity.
     ///
     /// # Examples
     ///
