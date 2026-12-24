@@ -335,3 +335,24 @@ fn test_bytes_mut_reuse() {
     let mut buf = BytesMut::new();
     buf.put(&[1u8, 2, 3] as &[u8]);
 }
+
+#[test]
+fn partial_ord_bytesmut_with_vec_and_str() {
+    let buf = BytesMut::from(&b"b"[..]);
+
+    assert!(vec![b'a'] < buf);
+    assert!(vec![b'b'] == buf);
+    assert!(vec![b'c'] > buf);
+
+    assert!(buf > vec![b'a']);
+    assert!(buf == vec![b'b']);
+    assert!(buf < vec![b'c']);
+
+    assert!("a" < buf);
+    assert!("b" == buf);
+    assert!("c" > buf);
+
+    assert!(buf > "a");
+    assert!(buf == "b");
+    assert!(buf < "c");
+}
