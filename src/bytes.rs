@@ -255,6 +255,17 @@ impl Bytes {
     where
         T: AsRef<[u8]> + Send + 'static,
     {
+        // Fast paths for owner types that already know how to store their bytes
+        // without an extra layer of indirection: a `Bytes` is returned as-is, and
+        // `Vec<u8>`, `Box<[u8]>` and `&'static [u8]` reuse the vtables those types
+        // already have. The checks are `TypeId` comparisons, which the compiler
+        // folds away for every `T` that is not one of these, so other owners pay
+        // nothing.
+        let mut owner = ManuallyDrop::new(owner);
+        if let Some(owner) = fast_from_owner(&mut owner) {
+            return owner;
+        }
+
         // Safety & Miri:
         // The ownership of `owner` is first transferred to the `Owned` wrapper and `Bytes` object.
         // This ensures that the owner is pinned in memory, allowing us to call `.as_ref()` safely
@@ -270,6 +281,7 @@ impl Bytes {
         // More details on this: https://github.com/tokio-rs/bytes/pull/742/#discussion_r1813375863
         //                  and: https://github.com/tokio-rs/bytes/pull/742/#discussion_r1813316032
 
+        let owner = ManuallyDrop::into_inner(owner);
         let owned = Box::into_raw(Box::new(Owned {
             ref_cnt: AtomicUsize::new(1),
             owner,
@@ -1099,6 +1111,31 @@ unsafe fn static_drop(_: *mut (), _: *const u8, _: usize) {
 }
 
 // ===== impl OwnedVtable =====
+
+/// The `from_owner` fast paths: build a `Bytes` from a `Vec<u8>`, `Box<[u8]>` or
+/// `&'static [u8]` owner directly, or return `None` for any other type. A `Bytes`
+/// owner is handled by the caller (it is returned unchanged). Taking the value out
+/// of the `ManuallyDrop` happens only when the `TypeId` matched, so the generic
+/// owner path is untouched.
+fn fast_from_owner<T>(owner: &mut ManuallyDrop<T>) -> Option<Bytes>
+where
+    T: AsRef<[u8]> + Send + 'static,
+{
+    use core::any::Any;
+    let any: &mut dyn Any = &mut *owner;
+    if let Some(bytes) = any.downcast_mut::<Bytes>() {
+        Some(core::mem::replace(bytes, Bytes::new()))
+    } else if let Some(vec) = any.downcast_mut::<Vec<u8>>() {
+        Some(Bytes::from(core::mem::take(vec)))
+    } else if let Some(boxed) = any.downcast_mut::<alloc::boxed::Box<[u8]>>() {
+        let boxed = core::mem::replace(boxed, Box::default());
+        Some(Bytes::from(boxed))
+    } else if let Some(slice) = any.downcast_mut::<&'static [u8]>() {
+        Some(Bytes::from_static(core::mem::replace(slice, &[])))
+    } else {
+        None
+    }
+}
 
 #[repr(C)]
 struct Owned<T> {
