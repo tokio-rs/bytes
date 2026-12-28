@@ -962,7 +962,7 @@ pub unsafe trait BufMut {
     fn put_uint(&mut self, n: u64, nbytes: usize) {
         let start = match mem::size_of_val(&n).checked_sub(nbytes) {
             Some(start) => start,
-            None => panic_does_not_fit(nbytes, mem::size_of_val(&n)),
+            None => panic_does_not_fit(mem::size_of_val(&n), nbytes),
         };
 
         self.put_slice(&n.to_be_bytes()[start..]);
@@ -991,7 +991,7 @@ pub unsafe trait BufMut {
         let slice = n.to_le_bytes();
         let slice = match slice.get(..nbytes) {
             Some(slice) => slice,
-            None => panic_does_not_fit(nbytes, slice.len()),
+            None => panic_does_not_fit(slice.len(), nbytes),
         };
 
         self.put_slice(slice);
@@ -1050,7 +1050,7 @@ pub unsafe trait BufMut {
     fn put_int(&mut self, n: i64, nbytes: usize) {
         let start = match mem::size_of_val(&n).checked_sub(nbytes) {
             Some(start) => start,
-            None => panic_does_not_fit(nbytes, mem::size_of_val(&n)),
+            None => panic_does_not_fit(mem::size_of_val(&n), nbytes),
         };
 
         self.put_slice(&n.to_be_bytes()[start..]);
@@ -1079,7 +1079,7 @@ pub unsafe trait BufMut {
         let slice = n.to_le_bytes();
         let slice = match slice.get(..nbytes) {
             Some(slice) => slice,
-            None => panic_does_not_fit(nbytes, slice.len()),
+            None => panic_does_not_fit(slice.len(), nbytes),
         };
 
         self.put_slice(slice);
