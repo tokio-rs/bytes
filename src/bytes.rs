@@ -5,7 +5,7 @@ use core::{cmp, fmt, hash, ptr, slice};
 
 use alloc::{
     alloc::{dealloc, Layout},
-    borrow::Borrow,
+    borrow::{Borrow, Cow},
     boxed::Box,
     string::String,
     vec::Vec,
@@ -1043,6 +1043,15 @@ impl From<Bytes> for BytesMut {
 impl From<String> for Bytes {
     fn from(s: String) -> Bytes {
         Bytes::from(s.into_bytes())
+    }
+}
+
+impl From<Cow<'static, str>> for Bytes {
+    fn from(cow: Cow<'static, str>) -> Bytes {
+        match cow {
+            Cow::Borrowed(s) => Bytes::from(s),
+            Cow::Owned(s) => Bytes::from(s),
+        }
     }
 }
 

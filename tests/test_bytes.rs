@@ -1,6 +1,7 @@
 #![warn(rust_2018_idioms)]
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
+use std::borrow::Cow;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -1848,6 +1849,15 @@ fn bytes_mut_put_bytes_specialization() {
     assert_eq!(&[10], bytes_mut.as_ref());
     // If allocation is reused, capacity should be equal to original vec capacity.
     assert_eq!(bytes_mut.capacity(), capacity);
+}
+
+#[test]
+fn from_cow_str() {
+    let borrowed: Cow<'static, str> = Cow::Borrowed("hello");
+    assert_eq!(Bytes::from(borrowed), Bytes::from_static(b"hello"));
+
+    let owned: Cow<'static, str> = Cow::Owned(String::from("world"));
+    assert_eq!(Bytes::from(owned), Bytes::from_static(b"world"));
 }
 
 #[test]
