@@ -25,6 +25,15 @@ fn write_partial() {
 }
 
 #[test]
+fn write_limit() {
+    let mut writer = BytesMut::new().limit(5).writer();
+    assert_eq!(2, writer.write(b"ab").unwrap());
+    assert_eq!(3, writer.write(b"cdef").unwrap());
+    assert_eq!(0, writer.write(b"g").unwrap());
+    assert_eq!(b"abcde", &writer.into_inner().into_inner()[..]);
+}
+
+#[test]
 fn write_all() {
     let mut writer = BytesMut::new().writer();
     writer.write_all(b"hello").unwrap();
