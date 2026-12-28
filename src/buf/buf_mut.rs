@@ -18,6 +18,13 @@ use alloc::{boxed::Box, vec::Vec};
 ///
 /// The simplest `BufMut` is a `Vec<u8>`.
 ///
+/// # Safety
+///
+/// Implementations must satisfy the requirements specified in the
+/// `Implementer notes` sections of this trait's methods.
+///
+/// # Examples
+///
 /// ```
 /// use bytes::BufMut;
 ///
