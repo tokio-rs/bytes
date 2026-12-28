@@ -169,6 +169,21 @@ pub trait Buf {
     /// assert_eq!(buf.chunk(), &b"world"[..]);
     /// ```
     ///
+    /// When the bytes are stored in separate slices, `chunk()` can be shorter
+    /// than the remaining data. Empty slices between chunks are skipped.
+    ///
+    /// ```
+    /// use bytes::Buf;
+    ///
+    /// let mut buf = (&b"ab"[..]).chain(&b""[..]).chain(&b"cd"[..]);
+    /// assert_eq!(buf.remaining(), 4);
+    /// assert_eq!(buf.chunk(), b"ab");
+    ///
+    /// buf.advance(2);
+    /// assert_eq!(buf.chunk(), b"cd");
+    /// assert_eq!(buf.get_u8(), b'c');
+    /// ```
+    ///
     /// # Implementer notes
     ///
     /// This function should never panic. `chunk()` should return an empty
