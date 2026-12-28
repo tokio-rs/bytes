@@ -129,6 +129,41 @@ fn min_u64_usize(a: u64, b: usize) -> usize {
     }
 }
 
+/// Converts a range to concrete bounds, returning `None` on overflow.
+#[inline(always)]
+fn bounds(range: impl core::ops::RangeBounds<usize>, len: usize) -> Option<(usize, usize)> {
+    use core::ops::Bound;
+
+    let begin = match range.start_bound() {
+        Bound::Included(&n) => n,
+        Bound::Excluded(&n) => n.checked_add(1)?,
+        Bound::Unbounded => 0,
+    };
+
+    let end = match range.end_bound() {
+        Bound::Included(&n) => n.checked_add(1)?,
+        Bound::Excluded(&n) => n,
+        Bound::Unbounded => len,
+    };
+
+    Some((begin, end))
+}
+
+/// Performs checked bounds conversion of a range.
+///
+/// Returns `None` when the range is reversed or one of its bounds is outside
+/// `0..=len`. This mirrors [`range`], but is fallible instead of panicking.
+#[inline(always)]
+fn try_range(range: impl core::ops::RangeBounds<usize>, len: usize) -> Option<(usize, usize)> {
+    let (begin, end) = bounds(range, len)?;
+
+    if begin <= end && end <= len {
+        Some((begin, end))
+    } else {
+        None
+    }
+}
+
 /// Performs bounds checking of a range.
 ///
 /// This is a spiritual copy of [core::slice::index::range] because that
@@ -136,19 +171,7 @@ fn min_u64_usize(a: u64, b: usize) -> usize {
 #[inline(always)]
 #[track_caller]
 fn range(range: impl core::ops::RangeBounds<usize>, len: usize) -> (usize, usize) {
-    use core::ops::Bound;
-
-    let begin = match range.start_bound() {
-        Bound::Included(&n) => n,
-        Bound::Excluded(&n) => n.checked_add(1).expect("out of range"),
-        Bound::Unbounded => 0,
-    };
-
-    let end = match range.end_bound() {
-        Bound::Included(&n) => n.checked_add(1).expect("out of range"),
-        Bound::Excluded(&n) => n,
-        Bound::Unbounded => len,
-    };
+    let (begin, end) = bounds(range, len).expect("out of range");
 
     assert!(
         begin <= end,

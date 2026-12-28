@@ -180,6 +180,30 @@ fn slice_start_greater_than_end() {
 }
 
 #[test]
+fn try_slice() {
+    use core::ops::Bound::{Excluded, Included, Unbounded};
+
+    let a = Bytes::from(&b"hello world"[..]);
+
+    assert_eq!(a.try_slice(3..5), Some(Bytes::from(&b"lo"[..])));
+    assert_eq!(a.try_slice(..), Some(a.clone()));
+    assert_eq!(a.try_slice(5..5), Some(Bytes::new()));
+    assert_eq!(
+        a.try_slice((Excluded(3), Included(6))),
+        Some(Bytes::from(&b"o w"[..]))
+    );
+
+    assert_eq!(a.try_slice(5..44), None);
+    assert_eq!(a.try_slice(44..49), None);
+    assert_eq!(a.try_slice(5..3), None);
+    assert_eq!(a.try_slice((Excluded(usize::MAX), Unbounded)), None);
+    assert_eq!(a.try_slice(..=usize::MAX), None);
+
+    assert_eq!(Bytes::new().try_slice(..), Some(Bytes::new()));
+    assert_eq!(Bytes::new().try_slice(0..1), None);
+}
+
+#[test]
 fn split_off() {
     let mut hello = Bytes::from(&b"helloworld"[..]);
     let world = hello.split_off(5);

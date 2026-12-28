@@ -385,6 +385,33 @@ impl Bytes {
         ret
     }
 
+    /// Returns a slice of self for the provided range, or `None` if the range
+    /// is out of bounds.
+    ///
+    /// This is the checked counterpart of [`slice`](Bytes::slice): it returns
+    /// `None` when `begin > end` or `end > self.len()`, and does not panic for
+    /// invalid ranges. A valid empty range returns an empty `Bytes`.
+    ///
+    /// This operation is `O(1)`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use bytes::Bytes;
+    ///
+    /// let a = Bytes::from(&b"hello world"[..]);
+    ///
+    /// assert_eq!(a.try_slice(2..5), Some(Bytes::from(&b"llo"[..])));
+    /// assert_eq!(a.try_slice(5..3), None);
+    /// assert_eq!(a.try_slice(5..44), None);
+    /// assert_eq!(a.try_slice(11..11), Some(Bytes::new()));
+    /// ```
+    #[must_use]
+    pub fn try_slice(&self, range: impl RangeBounds<usize>) -> Option<Self> {
+        let (begin, end) = crate::try_range(range, self.len())?;
+        Some(self.slice(begin..end))
+    }
+
     /// Returns a slice of self that is equivalent to the given `subset`.
     ///
     /// When processing a `Bytes` buffer with other tools, one often gets a
