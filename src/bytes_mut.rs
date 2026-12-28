@@ -454,7 +454,7 @@ impl BytesMut {
     /// ```
     pub fn truncate(&mut self, len: usize) {
         if len <= self.len() {
-            // SAFETY: Shrinking the buffer cannot expose uninitialized bytes.
+            // SAFETY: Shrinking the buffer cannot expose uninitialized bytes and `len` is never greater than `self.len()`.
             unsafe { self.set_len(len) };
         }
     }
@@ -471,7 +471,7 @@ impl BytesMut {
     /// assert!(buf.is_empty());
     /// ```
     pub fn clear(&mut self) {
-        // SAFETY: Setting the length to zero cannot expose uninitialized bytes.
+        // SAFETY: Setting the length to zero cannot expose uninitialized bytes and `0` is never greater than `self.len()`.
         unsafe { self.set_len(0) };
     }
 
@@ -516,15 +516,19 @@ impl BytesMut {
         unsafe { ptr::write_bytes(dst, value, additional) };
 
         // SAFETY: There are at least `new_len` initialized bytes in the buffer so no
-        // uninitialized bytes are being exposed.
+        // uninitialized bytes are being exposed. `self` has reserved at least `additional` bytes.
         unsafe { self.set_len(new_len) };
     }
 
     /// Sets the length of the buffer.
     ///
     /// This will explicitly set the size of the buffer without actually
-    /// modifying the data, so it is up to the caller to ensure that the data
-    /// has been initialized.
+    /// modifying the data.
+    ///
+    /// # Safety
+    ///
+    /// - `len` must be less than or equal to `self.capacity()`.
+    /// - The elements at `0..len` must be initialized.
     ///
     /// # Examples
     ///
@@ -902,7 +906,7 @@ impl BytesMut {
         }
 
         unsafe {
-            // Reserved above
+            // Reserved above. All bytes between `0..self.len() + cnt` are initialized.
             self.set_len(self.len() + cnt);
         }
     }
@@ -1367,6 +1371,7 @@ unsafe impl BufMut for BytesMut {
         let len = self.len();
         // SAFETY: `reserve(1)` guarantees `len < capacity`, so `ptr + len` is
         // in bounds; the byte is initialized before `len` is bumped over it.
+        // After writing, all bytes between `0..self.len() + 1` are initialized.
         unsafe {
             self.ptr.as_ptr().add(len).write(n);
             self.set_len(len + 1);
@@ -1387,8 +1392,7 @@ unsafe impl BufMut for BytesMut {
             debug_assert!(dst.len() >= cnt);
 
             ptr::write_bytes(dst.as_mut_ptr(), val, cnt);
-
-            // Reserved above
+            // Reserved above. After writing, all bytes between `0..self.len() + cnt` are initialized.
             self.set_len(self.len() + cnt);
         }
     }
