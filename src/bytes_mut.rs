@@ -968,13 +968,12 @@ impl BytesMut {
     /// assert_eq!(b"aaabbbcccddd", &buf[..]);
     /// ```
     pub fn unsplit(&mut self, other: BytesMut) {
-        if self.is_empty() {
-            *self = other;
-            return;
-        }
-
         if let Err(other) = self.try_unsplit(other) {
-            self.extend_from_slice(other.as_ref());
+            if self.is_empty() {
+                *self = other;
+            } else {
+                self.extend_from_slice(other.as_ref());
+            }
         }
     }
 
@@ -1089,11 +1088,12 @@ impl BytesMut {
             return Ok(());
         }
 
-        let ptr = unsafe { self.ptr.as_ptr().add(self.len) };
+        let ptr = unsafe { self.ptr.as_ptr().add(self.cap) };
         if ptr == other.ptr.as_ptr()
             && self.kind() == KIND_ARC
             && other.kind() == KIND_ARC
             && self.data == other.data
+            && (self.len == self.cap || other.len == 0)
         {
             // Contiguous blocks, just combine directly
             self.len += other.len;

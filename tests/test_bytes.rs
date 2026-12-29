@@ -983,6 +983,50 @@ fn bytes_mut_unsplit_two_split_offs() {
 }
 
 #[test]
+fn bytes_mut_try_unsplit_split_off_past_len() {
+    let mut buf = BytesMut::with_capacity(64);
+    buf.extend_from_slice(b"abc");
+
+    let other = buf.split_off(32);
+    assert_eq!(buf.len(), 3);
+    assert_eq!(buf.capacity(), 32);
+    assert_eq!(other.len(), 0);
+    assert_eq!(other.capacity(), 32);
+
+    assert!(buf.try_unsplit(other).is_ok());
+    assert_eq!(&buf[..], b"abc");
+    assert_eq!(buf.capacity(), 64);
+
+    // If `other` has data and there is a gap (`self.len < self.cap`), try_unsplit must reject it
+    // while unsplit falls back to copying the bytes contiguously.
+    let mut other = buf.split_off(32);
+    other.extend_from_slice(b"xyz");
+    let other = buf.try_unsplit(other).unwrap_err();
+    assert_eq!(&buf[..], b"abc");
+    assert_eq!(buf.capacity(), 32);
+    buf.unsplit(other);
+    assert_eq!(&buf[..], b"abcxyz");
+}
+
+#[test]
+fn bytes_mut_unsplit_empty_self_preserves_capacity() {
+    let mut buf = BytesMut::with_capacity(64);
+    buf.unsplit(BytesMut::new());
+    assert!(buf.is_empty());
+    assert_eq!(buf.capacity(), 64);
+
+    let head = buf.split();
+    buf.unsplit(head);
+    assert!(buf.is_empty());
+    assert_eq!(buf.capacity(), 64);
+
+    let tail = buf.split_off(32);
+    buf.unsplit(tail);
+    assert!(buf.is_empty());
+    assert_eq!(buf.capacity(), 64);
+}
+
+#[test]
 fn from_iter_no_size_hint() {
     use std::iter;
 
