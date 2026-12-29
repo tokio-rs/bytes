@@ -365,6 +365,31 @@ mod vec_deque {
     }
 
     buf_tests!(make_input, true);
+
+    #[cfg(feature = "std")]
+    #[test]
+    fn chunks_vectored_limited_dst() {
+        let contiguous = VecDeque::from(b"hello".to_vec());
+        assert!(contiguous.as_slices().1.is_empty());
+
+        let mut two = [IoSlice::new(&[]); 2];
+        assert_eq!(contiguous.chunks_vectored(&mut two), 1);
+        assert_eq!(&*two[0], b"hello");
+
+        let buf = make_input(b"hello world");
+        assert_eq!(buf.chunks_vectored(&mut []), 0);
+
+        let mut one = [IoSlice::new(&[])];
+        assert_eq!(buf.chunks_vectored(&mut one), 1);
+        assert_eq!(&*one[0], buf.chunk());
+
+        let mut dst = [IoSlice::new(&[]); 3];
+        assert_eq!(buf.chunks_vectored(&mut dst), 2);
+        let mut combined = Vec::new();
+        combined.extend_from_slice(&dst[0]);
+        combined.extend_from_slice(&dst[1]);
+        assert_eq!(combined, b"hello world");
+    }
 }
 
 #[cfg(feature = "std")]
