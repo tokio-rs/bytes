@@ -33,3 +33,19 @@ fn fmt() {
 
     assert_eq!(expected, format!("{:?}", Bytes::from(vec)));
 }
+
+#[test]
+fn fmt_width_and_alignment() {
+    let b = Bytes::from_static(b"ab");
+    // Debug defaults to left alignment, like `str`.
+    assert_eq!(format!("{:10?}", b), "b\"ab\"     ");
+    assert_eq!(format!("{:>10?}", b), "     b\"ab\"");
+    assert_eq!(format!("{:*^9?}", b), "**b\"ab\"**");
+    // Hex defaults to right alignment, like integers.
+    assert_eq!(format!("{:10x}", b), "      6162");
+    assert_eq!(format!("{:<10x}", b), "6162      ");
+    assert_eq!(format!("{:*^10X}", b), "***6162***");
+    // Widths that do not exceed the content are a no-op.
+    assert_eq!(format!("{:2x}", b), "6162");
+    assert_eq!(format!("{:2?}", b), "b\"ab\"");
+}
