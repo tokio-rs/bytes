@@ -64,16 +64,24 @@ impl UninitSlice {
     ///
     /// # Safety
     ///
-    /// The caller must ensure that `ptr` references a valid memory region owned
-    /// by the caller representing a byte slice for the duration of `'a`.
+    /// - `ptr` must be non-null, even when `len == 0`. When `len > 0`, `ptr` must
+    ///   be [valid] for both reads and writes for `len` bytes within a single
+    ///   allocated object; when `len == 0`, no backing allocation is required.
+    /// - The memory referenced by the returned `UninitSlice` must not be accessed
+    ///   through any other pointer (not derived from the return value) for the
+    ///   duration of lifetime `'a`. Both read and write accesses are forbidden.
+    /// - `len` must be no larger than `isize::MAX`, and adding `len` to `ptr`
+    ///   must not "wrap around" the address space.
+    ///
+    /// [valid]: core::ptr#safety
     ///
     /// # Examples
     ///
     /// ```
     /// use bytes::buf::UninitSlice;
     ///
-    /// let bytes = b"hello world".to_vec();
-    /// let ptr = bytes.as_ptr() as *mut _;
+    /// let mut bytes = b"hello world".to_vec();
+    /// let ptr = bytes.as_mut_ptr();
     /// let len = bytes.len();
     ///
     /// let slice = unsafe { UninitSlice::from_raw_parts_mut(ptr, len) };
