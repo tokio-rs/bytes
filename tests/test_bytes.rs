@@ -1862,3 +1862,52 @@ fn bytes_mut_reserve_overflow() {
     // This call relies on the corrupted cap and may cause UB & HBO
     b.put_u8(b'h');
 }
+
+#[test]
+fn from_owner_fast_path_bytes_returns_input() {
+    // A `Bytes` owner is returned unchanged: same storage, same view.
+    let src = Bytes::from_static(b"payload");
+    let ptr = src.as_ptr();
+    let out = Bytes::from_owner(src);
+    assert_eq!(&out[..], b"payload");
+    assert_eq!(out.as_ptr(), ptr);
+}
+
+#[test]
+fn from_owner_fast_path_vec_and_box_keep_storage() {
+    // The owner's buffer is reused, not copied into a new allocation.
+    let vec = Vec::from(&b"hello"[..]);
+    let ptr = vec.as_ptr();
+    let out = Bytes::from_owner(vec);
+    assert_eq!(&out[..], b"hello");
+    assert_eq!(out.as_ptr(), ptr);
+    // A shared `Bytes` still round-trips to a `Vec` with the same bytes.
+    assert_eq!(out.to_vec(), b"hello");
+
+    let boxed: Box<[u8]> = vec![1u8, 2, 3].into_boxed_slice();
+    let ptr = boxed.as_ptr();
+    let out = Bytes::from_owner(boxed);
+    assert_eq!(&out[..], &[1, 2, 3][..]);
+    assert_eq!(out.as_ptr(), ptr);
+}
+
+#[test]
+fn from_owner_fast_path_static_slice_is_zero_copy() {
+    static DATA: [u8; 4] = [9, 8, 7, 6];
+    let out = Bytes::from_owner(&DATA[..]);
+    assert_eq!(&out[..], &DATA[..]);
+    assert_eq!(out.as_ptr(), DATA.as_ptr());
+    assert!(!out.is_unique()); // static vtable never reports unique
+}
+
+#[test]
+fn from_owner_fast_paths_preserve_bytes_and_len() {
+    // Every fast path yields the owner's bytes, in full, with the right length.
+    let out = Bytes::from_owner(Vec::from(&b"vec"[..]));
+    assert_eq!(&out[..], b"vec");
+    assert_eq!(out.to_vec(), b"vec");
+
+    let out = Bytes::from_owner(vec![7u8, 8, 9].into_boxed_slice());
+    assert_eq!(&out[..], &[7, 8, 9][..]);
+    assert_eq!(out.to_vec(), &[7, 8, 9][..]);
+}
