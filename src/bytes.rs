@@ -1,3 +1,4 @@
+use core::marker::PhantomData;
 use core::mem::{self, ManuallyDrop, MaybeUninit};
 use core::ops::{Deref, RangeBounds};
 use core::ptr::NonNull;
@@ -122,6 +123,72 @@ pub(crate) struct Vtable {
     pub is_unique: unsafe fn(&AtomicPtr<()>) -> bool,
     /// fn(data, ptr, len)
     pub drop: unsafe fn(*mut (), *const u8, usize),
+}
+
+/// An owner of memory that counts the references of its [`Bytes`] itself.
+///
+/// A `Bytes` created with [`Bytes::from_raw_owner`] holds one reference. Each
+/// clone of it, including slices, takes one more with
+/// [`clone_reference`](Self::clone_reference), and each drop releases one with
+/// [`release_reference`](Self::release_reference). Both get the `data` the
+/// `Bytes` was created with.
+///
+/// This lets an owner hand out many `Bytes` and take all their references at
+/// once, or recycle its memory when the last reference is released.
+/// Converting such a `Bytes` into a `Vec<u8>` or a [`BytesMut`] copies it.
+///
+/// # Safety
+///
+/// Implementations must ensure that:
+///
+/// - the memory of a `Bytes` stays readable and unchanged until its reference
+///   is released;
+/// - the memory can be read, and both functions can be called, from any
+///   thread and concurrently, as `Bytes` is [`Send`] and [`Sync`];
+/// - `clone_reference` aborts the process rather than letting the count
+///   overflow, as `Arc` does, since it can't fail.
+///
+/// # Examples
+///
+/// ```
+/// use bytes::{Bytes, RawOwner};
+/// use std::sync::Arc;
+///
+/// /// `data` is an `Arc<Vec<u8>>` turned into a raw pointer
+/// struct ArcVec;
+///
+/// unsafe impl RawOwner for ArcVec {
+///     unsafe fn clone_reference(data: *const ()) {
+///         Arc::increment_strong_count(data.cast::<Vec<u8>>());
+///     }
+///
+///     unsafe fn release_reference(data: *const ()) {
+///         drop(Arc::from_raw(data.cast::<Vec<u8>>()));
+///     }
+/// }
+///
+/// let vec = Arc::new(b"hello world".to_vec());
+/// let (ptr, len) = (vec.as_ptr(), vec.len());
+/// // SAFETY: the `Bytes` holds the reference of `Arc::into_raw`
+/// let bytes = unsafe { Bytes::from_raw_owner::<ArcVec>(ptr, len, Arc::into_raw(vec).cast()) };
+/// assert_eq!(bytes.slice(6..), b"world"[..]);
+/// ```
+pub unsafe trait RawOwner {
+    /// Takes one more reference, for a clone of a `Bytes`.
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure that `data` is the `data` of a `Bytes` that
+    /// holds a reference.
+    unsafe fn clone_reference(data: *const ());
+
+    /// Releases the reference of a dropped `Bytes`.
+    ///
+    /// # Safety
+    ///
+    /// The caller must ensure that `data` is the `data` of a `Bytes` that
+    /// holds a reference, and that the reference isn't used afterwards.
+    unsafe fn release_reference(data: *const ());
 }
 
 impl Bytes {
@@ -287,6 +354,28 @@ impl Bytes {
         ret.len = buf.len();
 
         ret
+    }
+
+    /// Creates a `Bytes` of the `len` bytes at `ptr`, whose references `O`
+    /// counts with `data`.
+    ///
+    /// Unlike [`from_owner`](Bytes::from_owner), this neither allocates nor
+    /// takes a reference: the owner gives the new `Bytes` one it took itself,
+    /// so it can take the references of many `Bytes` at once. See [`RawOwner`]
+    /// for an example.
+    ///
+    /// # Safety
+    ///
+    /// `data` must hold a reference for the new `Bytes`, which keeps the `len`
+    /// bytes at `ptr` readable and unchanged until `O` releases it.
+    #[inline]
+    pub unsafe fn from_raw_owner<O: RawOwner>(ptr: *const u8, len: usize, data: *const ()) -> Self {
+        Bytes {
+            ptr,
+            len,
+            data: AtomicPtr::new(data as *mut ()),
+            vtable: &RawOwnerVtable::<O>::VTABLE,
+        }
     }
 
     /// Returns the number of bytes contained in this `Bytes`.
@@ -1166,6 +1255,46 @@ unsafe fn owned_drop_impl<T>(owned: *mut ()) {
 
 unsafe fn owned_drop<T>(data: *mut (), _ptr: *const u8, _len: usize) {
     owned_drop_impl::<T>(data);
+}
+
+// ===== impl RawOwnerVtable =====
+
+struct RawOwnerVtable<O>(PhantomData<O>);
+
+impl<O: RawOwner> RawOwnerVtable<O> {
+    const VTABLE: Vtable = Vtable {
+        clone: raw_owner_clone::<O>,
+        into_vec: raw_owner_to_vec::<O>,
+        into_mut: raw_owner_to_mut::<O>,
+        is_unique: raw_owner_is_unique,
+        drop: raw_owner_drop::<O>,
+    };
+}
+
+// `data` never changes for this vtable, so a relaxed load suffices
+unsafe fn raw_owner_clone<O: RawOwner>(data: &AtomicPtr<()>, ptr: *const u8, len: usize) -> Bytes {
+    let data = data.load(Ordering::Relaxed);
+    O::clone_reference(data);
+    Bytes::from_raw_owner::<O>(ptr, len, data)
+}
+
+unsafe fn raw_owner_to_vec<O: RawOwner>(data: *mut (), ptr: *const u8, len: usize) -> Vec<u8> {
+    let vec = slice::from_raw_parts(ptr, len).to_vec();
+    O::release_reference(data);
+    vec
+}
+
+unsafe fn raw_owner_to_mut<O: RawOwner>(data: *mut (), ptr: *const u8, len: usize) -> BytesMut {
+    BytesMut::from_vec(raw_owner_to_vec::<O>(data, ptr, len))
+}
+
+unsafe fn raw_owner_is_unique(_: &AtomicPtr<()>) -> bool {
+    // the owner keeps the count, which `Bytes` can't read
+    false
+}
+
+unsafe fn raw_owner_drop<O: RawOwner>(data: *mut (), _ptr: *const u8, _len: usize) {
+    O::release_reference(data);
 }
 
 // ===== impl PromotableVtable =====

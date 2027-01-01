@@ -1862,3 +1862,51 @@ fn bytes_mut_reserve_overflow() {
     // This call relies on the corrupted cap and may cause UB & HBO
     b.put_u8(b'h');
 }
+
+/// `data` is an `AtomicUsize` counting the references
+struct CountedReferences;
+
+unsafe impl bytes::RawOwner for CountedReferences {
+    unsafe fn clone_reference(data: *const ()) {
+        if (*data.cast::<AtomicUsize>()).fetch_add(1, Ordering::Relaxed) > isize::MAX as usize {
+            std::process::abort();
+        }
+    }
+
+    unsafe fn release_reference(data: *const ()) {
+        (*data.cast::<AtomicUsize>()).fetch_sub(1, Ordering::Release);
+    }
+}
+
+#[test]
+fn from_raw_owner_takes_and_releases_each_reference() {
+    static MEMORY: &[u8] = b"hello world";
+    let references = AtomicUsize::new(2);
+    let data = (&references as *const AtomicUsize).cast();
+    let count = || references.load(Ordering::Acquire);
+    // SAFETY: the static memory outlives the references, two taken here
+    let (mut first, second) = unsafe {
+        (
+            Bytes::from_raw_owner::<CountedReferences>(MEMORY.as_ptr(), MEMORY.len(), data),
+            Bytes::from_raw_owner::<CountedReferences>(MEMORY.as_ptr(), 5, data),
+        )
+    };
+
+    let hello = first.split_to(5);
+    let world = first.slice(1..);
+    assert_eq!(
+        (&hello[..], &world[..], &second[..]),
+        (&b"hello"[..], &b"world"[..], &b"hello"[..])
+    );
+    assert_eq!(count(), 4);
+    drop(first.clone());
+    assert_eq!(count(), 4);
+
+    first.truncate(0);
+    assert_eq!(count(), 3);
+    assert_eq!(Vec::from(hello), b"hello");
+    assert_eq!(BytesMut::from(world), b"world"[..]);
+    assert_eq!(count(), 1);
+    drop(second);
+    assert_eq!(count(), 0);
+}
